@@ -126,6 +126,17 @@ class LiveView(QWidget):
             "Maximum packets kept in memory for live preview; all packets are spooled to a temp PCAP file."
         )
         alert_bar.addWidget(self._retain_spin)
+        alert_bar.addWidget(QLabel("Max capture:"))
+        self._max_capture_spin = QSpinBox()
+        self._max_capture_spin.setRange(0, 1_000_000)
+        self._max_capture_spin.setSingleStep(10_000)
+        self._max_capture_spin.setValue(50_000)
+        self._max_capture_spin.setSpecialValueText("Unlimited")
+        self._max_capture_spin.setSuffix(" pkts")
+        self._max_capture_spin.setToolTip(
+            "Stop capture automatically after this many packets (0 = unlimited)."
+        )
+        alert_bar.addWidget(self._max_capture_spin)
         self._alert_banner = QLabel("No live alerts triggered.")
         self._alert_banner.setObjectName("Muted")
         alert_bar.addWidget(self._alert_banner, 1)
@@ -181,11 +192,16 @@ class LiveView(QWidget):
                     min_packets_per_sec=float(self._alert_pps.value()),
                 )
             )
+        max_pkts = self._max_capture_spin.value()
         self._worker = LiveCaptureWorker(
-            iface, bpf_filter=self._bpf_edit.text(), parent=self
+            iface,
+            bpf_filter=self._bpf_edit.text(),
+            max_packets=max_pkts if max_pkts > 0 else None,
+            parent=self,
         )
         self._worker.packets_captured.connect(self._on_packets)
         self._worker.capture_error.connect(self._on_error)
+        self._worker.limit_reached.connect(self._on_limit_reached)
         self._worker.capture_stopped.connect(self._on_stopped)
         self._start_btn.setEnabled(False)
         self._stop_btn.setEnabled(True)
@@ -231,6 +247,11 @@ class LiveView(QWidget):
     def _on_error(self, message: str) -> None:
         self._status_label.setText(message)
         QMessageBox.warning(self, "Live Capture", message)
+
+    def _on_limit_reached(self, limit: int) -> None:
+        msg = f"Capture stopped automatically: reached {limit:,} packet limit."
+        self._status_label.setText(msg)
+        self._alert_banner.setText(msg)
 
     def _on_stopped(self) -> None:
         if self._worker is not None:

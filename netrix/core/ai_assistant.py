@@ -19,15 +19,59 @@ from netrix.core.tcp_diagnostics import analyze_tcp_performance
 from netrix.core.tcp_stream import TcpStream
 
 
+DEFAULT_OLLAMA_ENDPOINT = "http://localhost:11434/api/generate"
+DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+
+
 @dataclass(frozen=True, slots=True)
 class AiProviderConfig:
     """Configuration for optional external/local LLM enrichment."""
 
     mode: str = "local"  # "local" (offline deterministic), "ollama", "openai_compatible"
-    endpoint: str = "http://localhost:11434/api/generate"
+    endpoint: str = ""
     model: str = "llama3.2"
     api_key: str = ""
     allow_external: bool = False
+
+    def resolved_endpoint(self) -> str:
+        if self.endpoint.strip():
+            return self.endpoint.strip()
+        if self.mode == "openai_compatible":
+            return DEFAULT_OPENAI_ENDPOINT
+        return DEFAULT_OLLAMA_ENDPOINT
+
+
+_IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+_MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}\b")
+_IPV6_RE = re.compile(r"\b(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\b")
+_DOMAIN_RE = re.compile(r"\b[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+\b")
+
+
+def redact_sensitive_text(text: str, *, capture_name: str = "") -> str:
+    """Pseudonymize IPs, MACs, domains, and capture filenames before LLM calls."""
+    if not text:
+        return text
+
+    result = text
+    if capture_name and capture_name != "Capture":
+        result = result.replace(capture_name, "[CAPTURE]")
+
+    mapping: dict[str, str] = {}
+    counters: dict[str, int] = {"IP": 0, "MAC": 0, "IPv6": 0, "DOMAIN": 0}
+
+    def _sub(prefix: str, match: re.Match[str]) -> str:
+        token = match.group(0)
+        key = f"{prefix}:{token.casefold()}"
+        if key not in mapping:
+            counters[prefix] += 1
+            mapping[key] = f"[{prefix}-{counters[prefix]}]"
+        return mapping[key]
+
+    result = _MAC_RE.sub(lambda m: _sub("MAC", m), result)
+    result = _IPV4_RE.sub(lambda m: _sub("IP", m), result)
+    result = _IPV6_RE.sub(lambda m: _sub("IPv6", m), result)
+    result = _DOMAIN_RE.sub(lambda m: _sub("DOMAIN", m), result)
+    return result
 
 
 def natural_language_to_filter(query: str) -> tuple[str, str]:
@@ -286,19 +330,22 @@ def answer_question(
             + "\n\n> Privacy guard: External AI provider is disabled. Enable explicit opt-in to send redacted summaries."
         )
 
-    # Optional LLM enrichment using ONLY the redacted summary (never raw payloads)
+    # Optional LLM enrichment using ONLY the redacted summary and redacted question
+    redacted_summary = redact_sensitive_text(local_answer, capture_name=capture_name)
+    redacted_question = redact_sensitive_text(q, capture_name=capture_name)
+    endpoint = provider.resolved_endpoint()
     try:
         prompt = (
             "You are a concise network analysis assistant. Based strictly on the following "
             "redacted packet metadata summary (do not invent facts), answer the user's question.\n\n"
-            f"Summary:\n{local_answer}\n\nQuestion: {q}"
+            f"Summary:\n{redacted_summary}\n\nQuestion: {redacted_question}"
         )
         if provider.mode == "ollama":
             body = json.dumps(
                 {"model": provider.model, "prompt": prompt, "stream": False}
             ).encode("utf-8")
             req = urllib.request.Request(
-                provider.endpoint,
+                endpoint,
                 data=body,
                 headers={"Content-Type": "application/json"},
                 method="POST",
@@ -319,7 +366,7 @@ def answer_question(
             if provider.api_key:
                 headers["Authorization"] = f"Bearer {provider.api_key}"
             req = urllib.request.Request(
-                provider.endpoint,
+                endpoint,
                 data=body,
                 headers=headers,
                 method="POST",

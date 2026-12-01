@@ -27,9 +27,14 @@ from netrix.data.settings_repository import SettingsRepository  # noqa: E402
 from netrix.ui.main_window import (  # noqa: E402
     ABOUT,
     ANALYTICS,
+    ASSISTANT,
+    COMPARE,
     CONVERSATIONS,
+    DIAGNOSTICS,
     HOME,
+    LIVE,
     PACKETS,
+    TOPOLOGY,
     MainWindow,
 )
 
@@ -98,11 +103,16 @@ def main(argv: list[str] | None = None) -> int:
         ("packets", PACKETS),
         ("conversations", CONVERSATIONS),
         ("analytics", ANALYTICS),
+        ("topology", TOPOLOGY),
+        ("diagnostics", DIAGNOSTICS),
+        ("compare", COMPARE),
+        ("live", LIVE),
+        ("assistant", ASSISTANT),
         ("about", ABOUT),
     )
     for name, page in pages:
         window._navigate(page)
-        _wait(450 if page == ANALYTICS else 120)
+        _wait(450 if page in (ANALYTICS, TOPOLOGY) else 120)
         screenshot = output / f"{name}.png"
         if not window.grab().save(str(screenshot)):
             print(f"SMOKE FAILED: could not save {screenshot}", file=sys.stderr)
@@ -126,6 +136,12 @@ def main(argv: list[str] | None = None) -> int:
         _wait(120)
         window.grab().save(str(output / "packets-conversation.png"))
 
+    controller.clear_filters()
+    controller.set_filter(PacketFilter(expression="tcp.port == 80"))
+    _wait(120)
+    if not controller.filtered_indices:
+        print("SMOKE FAILED: display filter expression matched no packets", file=sys.stderr)
+        return 2
     controller.clear_filters()
     window._toggle_theme()
     _wait(250)

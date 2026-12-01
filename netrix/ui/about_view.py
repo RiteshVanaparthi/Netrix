@@ -177,7 +177,8 @@ class AboutView(QWidget):
             "requires Npcap (Windows) or libpcap and appropriate capture permissions.\n"
             "\u2022 No packet injection, active host scanning, or TLS decryption.\n"
             "\u2022 AI Assistant runs locally offline by default. Optional external AI providers "
-            "are opt-in only and receive redacted metadata summaries, never raw PCAPs or payloads.\n"
+            "are opt-in only and receive your question plus a redacted metadata summary "
+            "(IPs, MACs, domains, and filenames pseudonymized), never raw PCAPs or payloads.\n"
             "\u2022 Very large captures are bounded by the configurable packet limit to protect memory."
         )
         limits_body.setObjectName("Muted")

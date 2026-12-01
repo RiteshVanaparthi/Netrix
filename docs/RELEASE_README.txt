@@ -16,7 +16,8 @@ Offline Analysis vs. Live Capture & AI Assistant
 - Live Monitor (optional): To capture live packets on Windows, install Npcap
   (https://npcap.com/) with "Install Npcap in WinPcap API-compatible Mode" checked.
 - AI Assistant: Runs locally offline by default. External AI providers are strictly
-  opt-in and receive only redacted metadata summaries (never raw PCAPs/payloads).
+  opt-in and receive your question plus a redacted metadata summary (IPs, MACs,
+  domains, and filenames pseudonymized), never raw PCAPs or payloads.
 
 First-Launch Troubleshooting
 ----------------------------

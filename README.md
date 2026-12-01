@@ -10,9 +10,11 @@ and exports CSV, JSON, Markdown, or filtered PCAP files.
 
 Offline file analysis never opens a network connection. Live capture is optional
 and requires Npcap/libpcap. The AI Assistant runs locally offline by default; if an
-external AI provider is explicitly opted into, only redacted metadata summaries are
-sent (never raw PCAPs or packet payloads). Netrix does not inject packets, scan
-hosts, decrypt TLS, or execute payloads.
+external AI provider is explicitly opted into, your question and a redacted metadata
+summary (with IP addresses, MAC addresses, domains, and capture filenames
+pseudonymized) are sent to the configured provider (never raw PCAPs or packet
+payloads). Netrix does not inject packets, scan hosts, decrypt TLS, or execute
+payloads.
 
 ![Packets workspace](docs/screenshots/packets.png)
 

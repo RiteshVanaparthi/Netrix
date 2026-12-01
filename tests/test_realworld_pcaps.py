@@ -4,10 +4,20 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from scapy.layers.dot11 import Dot11
+from scapy.layers.inet import IP, UDP
+from scapy.layers.l2 import Ether, Loopback
+
+from netrix.core.ai_assistant import (
+    DEFAULT_OLLAMA_ENDPOINT,
+    DEFAULT_OPENAI_ENDPOINT,
+    AiProviderConfig,
+    redact_sensitive_text,
+)
 from netrix.core.analytics import compute_analytics
 from netrix.core.dns_correlation import correlate_dns
-from netrix.core.live_capture import LiveCaptureBuffer
-from netrix.core.packet_parser import read_capture
+from netrix.core.live_capture import LiveCaptureBuffer, infer_packet_link_type
+from netrix.core.packet_parser import PacketParser, read_capture
 from netrix.core.protocol_insights import analyze_protocol_insights
 from netrix.core.tcp_diagnostics import analyze_tcp_performance
 
@@ -76,3 +86,49 @@ def test_live_capture_buffer_bounds_memory_and_spools_full_pcap(tmp_path: Path) 
     finally:
         buf.close()
     assert not buf.temp_path.exists()
+
+
+def test_live_capture_link_types_ethernet_wifi_loopback(tmp_path: Path) -> None:
+    parser = PacketParser()
+    eth_pkt = Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") / IP(src="192.0.2.1", dst="192.0.2.2") / UDP(sport=1000, dport=2000)
+    wifi_pkt = Dot11(type=2, subtype=0, addr1="02:00:00:00:00:01", addr2="02:00:00:00:00:02")
+    lo_pkt = Loopback() / IP(src="127.0.0.1", dst="127.0.0.1") / UDP(sport=1000, dport=2000)
+
+    assert infer_packet_link_type(eth_pkt) == 1
+    assert infer_packet_link_type(wifi_pkt) == 105
+    assert infer_packet_link_type(lo_pkt) == 0
+
+    for label, pkt, expected_lt in (("eth", eth_pkt, 1), ("wifi", wifi_pkt, 105), ("lo", lo_pkt, 0)):
+        rec = parser.parse_packet(pkt, number=1, link_type=expected_lt)
+        buf = LiveCaptureBuffer(max_retained=10)
+        try:
+            buf.append_batch([rec])
+            assert buf.link_type == expected_lt
+            out = tmp_path / f"{label}.pcap"
+            buf.save_to(out)
+            reloaded = read_capture(out)
+            assert expected_lt in reloaded.link_types
+            assert reloaded.packet_count == 1
+        finally:
+            buf.close()
+
+
+def test_ai_redaction_and_provider_endpoints() -> None:
+    sample = (
+        "Capture secret-corp.pcap: 192.168.1.50 (aa:bb:cc:dd:ee:ff) queried "
+        "internal.corp.example and 2001:db8::1."
+    )
+    redacted = redact_sensitive_text(sample, capture_name="secret-corp.pcap")
+    assert "secret-corp.pcap" not in redacted
+    assert "192.168.1.50" not in redacted
+    assert "aa:bb:cc:dd:ee:ff" not in redacted
+    assert "internal.corp.example" not in redacted
+    assert "2001:db8::1" not in redacted
+    assert "[CAPTURE]" in redacted
+    assert "[IP-1]" in redacted
+    assert "[MAC-1]" in redacted
+    assert "[DOMAIN-1]" in redacted
+    assert "[IPv6-1]" in redacted
+
+    assert AiProviderConfig(mode="ollama").resolved_endpoint() == DEFAULT_OLLAMA_ENDPOINT
+    assert AiProviderConfig(mode="openai_compatible").resolved_endpoint() == DEFAULT_OPENAI_ENDPOINT

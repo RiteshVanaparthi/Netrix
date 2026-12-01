@@ -152,6 +152,31 @@ def evaluate_live_alerts(
     return alerts
 
 
+def infer_packet_link_type(packet) -> int:
+    """Infer the libpcap link-layer type from a Scapy packet's outer layer."""
+    try:
+        layer_cls = type(packet)
+        l2num = getattr(conf.l2types, "layer2num", {})
+        if layer_cls in l2num:
+            return int(l2num[layer_cls])
+        name = layer_cls.__name__
+        known = {
+            "Loopback": 0,
+            "Ether": 1,
+            "IP": 101,
+            "IPv6": 101,
+            "Dot11": 105,
+            "CookedLinux": 113,
+            "RadioTap": 127,
+            "CookedLinuxV2": 276,
+        }
+        if name in known:
+            return known[name]
+    except Exception:
+        pass
+    return 1
+
+
 class LiveCaptureBuffer:
     """Bounded in-memory preview paired with incremental temporary PCAP storage.
 
@@ -160,9 +185,10 @@ class LiveCaptureBuffer:
     captures can still be saved in full.
     """
 
-    def __init__(self, *, max_retained: int = 5_000, link_type: int = 1) -> None:
+    def __init__(self, *, max_retained: int = 5_000, link_type: int | None = None) -> None:
         self.max_retained = max(100, int(max_retained))
-        self.link_type = link_type
+        self.link_type: int | None = link_type
+        self._header_written = False
         self._recent: deque[PacketRecord] = deque(maxlen=self.max_retained)
         self.total_packets = 0
         self.total_bytes = 0
@@ -170,11 +196,19 @@ class LiveCaptureBuffer:
             prefix="netrix-live-", suffix=".pcap", delete=False
         )
         self._temp_path = Path(self._tmp.name)
+        if link_type is not None:
+            self._write_header(link_type)
+        self._closed = False
+
+    def _write_header(self, link_type: int) -> None:
+        if self._header_written:
+            return
+        self.link_type = link_type
         self._tmp.write(
             struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link_type)
         )
         self._tmp.flush()
-        self._closed = False
+        self._header_written = True
 
     @property
     def retained_records(self) -> list[PacketRecord]:
@@ -187,6 +221,8 @@ class LiveCaptureBuffer:
     def append_batch(self, records: list[PacketRecord]) -> None:
         if self._closed or not records:
             return
+        if not self._header_written:
+            self._write_header(records[0].link_type)
         for rec in records:
             self._recent.append(rec)
             self.total_packets += 1
@@ -206,6 +242,8 @@ class LiveCaptureBuffer:
 
     def save_to(self, destination: str | Path) -> Path:
         if not self._closed:
+            if not self._header_written:
+                self._write_header(1)
             self._tmp.flush()
         dest = Path(destination)
         shutil.copyfile(self._temp_path, dest)
