@@ -25,10 +25,10 @@ from PySide6.QtWidgets import (
 )
 
 from netrix.app.live_worker import LiveCaptureWorker
-from netrix.core.exporters import export_packets_pcap
 from netrix.core.formatting import format_bytes, format_count, format_timestamp_utc
 from netrix.core.live_capture import (
     LiveAlertRule,
+    LiveCaptureBuffer,
     evaluate_live_alerts,
     list_network_interfaces,
     live_capture_availability,
@@ -46,7 +46,7 @@ class LiveView(QWidget):
         super().__init__(parent)
         self.setObjectName("PageRoot")
         self._worker: LiveCaptureWorker | None = None
-        self._records: list[PacketRecord] = []
+        self._buffer: LiveCaptureBuffer | None = None
         self._start_time: float | None = None
         self._proto_counts: Counter[str] = Counter()
         self._rules: list[LiveAlertRule] = []
@@ -116,6 +116,16 @@ class LiveView(QWidget):
         self._alert_proto = QComboBox()
         self._alert_proto.addItems(["Any", "TCP", "UDP", "DNS", "HTTP", "ICMP", "ARP"])
         alert_bar.addWidget(self._alert_proto)
+        alert_bar.addWidget(QLabel("Retain in RAM:"))
+        self._retain_spin = QSpinBox()
+        self._retain_spin.setRange(500, 50_000)
+        self._retain_spin.setSingleStep(500)
+        self._retain_spin.setValue(5_000)
+        self._retain_spin.setSuffix(" pkts")
+        self._retain_spin.setToolTip(
+            "Maximum packets kept in memory for live preview; all packets are spooled to a temp PCAP file."
+        )
+        alert_bar.addWidget(self._retain_spin)
         self._alert_banner = QLabel("No live alerts triggered.")
         self._alert_banner.setObjectName("Muted")
         alert_bar.addWidget(self._alert_banner, 1)
@@ -155,7 +165,9 @@ class LiveView(QWidget):
         iface = self._iface_combo.currentData()
         if not iface:
             return
-        self._records.clear()
+        if self._buffer is not None:
+            self._buffer.close()
+        self._buffer = LiveCaptureBuffer(max_retained=self._retain_spin.value())
         self._proto_counts.clear()
         self._table.setRowCount(0)
         self._start_time = time.monotonic()
@@ -186,7 +198,9 @@ class LiveView(QWidget):
             self._stop_btn.setEnabled(False)
 
     def _on_packets(self, batch: list[PacketRecord]) -> None:
-        self._records.extend(batch)
+        if self._buffer is None:
+            return
+        self._buffer.append_batch(batch)
         for rec in batch:
             self._proto_counts[rec.protocol] += 1
             if self._table.rowCount() >= 500:
@@ -201,10 +215,9 @@ class LiveView(QWidget):
             self._table.setItem(row, 5, QTableWidgetItem(rec.info))
 
         elapsed = max(0.25, time.monotonic() - (self._start_time or time.monotonic()))
-        total_bytes = sum(r.length for r in self._records)
-        self._pkt_card.set_value(format_count(len(self._records)))
-        self._byte_card.set_value(format_bytes(total_bytes))
-        self._rate_card.set_value(f"{len(self._records) / elapsed:.1f} pkt/s")
+        self._pkt_card.set_value(format_count(self._buffer.total_packets))
+        self._byte_card.set_value(format_bytes(self._buffer.total_bytes))
+        self._rate_card.set_value(f"{self._buffer.total_packets / elapsed:.1f} pkt/s")
         if self._proto_counts:
             top_p, top_c = self._proto_counts.most_common(1)[0]
             self._proto_card.set_value(f"{top_p} ({top_c})")
@@ -226,10 +239,10 @@ class LiveView(QWidget):
         self._stop_btn.setEnabled(False)
         available, _ = live_capture_availability()
         self._start_btn.setEnabled(available and self._iface_combo.count() > 0)
-        self._save_btn.setEnabled(bool(self._records))
+        self._save_btn.setEnabled(bool(self._buffer and self._buffer.total_packets > 0))
 
     def _save_pcap(self) -> None:
-        if not self._records:
+        if self._buffer is None or self._buffer.total_packets == 0:
             return
         path, _ = QFileDialog.getSaveFileName(
             self, "Save Live Capture as PCAP", "live-capture.pcap", "PCAP files (*.pcap)"
@@ -237,7 +250,7 @@ class LiveView(QWidget):
         if not path:
             return
         try:
-            export_packets_pcap(self._records, path)
+            self._buffer.save_to(path)
             self.open_captured_file_requested.emit(path)
         except Exception as exc:
             QMessageBox.critical(self, "Save PCAP failed", str(exc))
@@ -247,3 +260,6 @@ class LiveView(QWidget):
             self._worker.stop()
             self._worker.wait(3_000)
             self._worker = None
+        if self._buffer is not None:
+            self._buffer.close()
+            self._buffer = None

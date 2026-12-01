@@ -169,9 +169,12 @@ class MainWindow(QMainWindow):
         self._nav_buttons[ANALYTICS].setToolTip("Open a capture to view analytics.")
         sidebar_layout.addStretch(1)
 
-        offline = QLabel("\u25cf  OFFLINE ANALYSIS")
+        offline = QLabel("\u25cf  LOCAL-FIRST")
         offline.setObjectName("Muted")
-        offline.setToolTip("No network calls are made by Netrix.")
+        offline.setToolTip(
+            "Offline file analysis and local AI make no network calls. "
+            "Live capture and external AI providers are optional."
+        )
         sidebar_layout.addWidget(offline)
         self.theme_button = QPushButton("Switch to light")
         self.theme_button.setObjectName("GhostButton")

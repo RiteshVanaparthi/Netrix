@@ -1,20 +1,35 @@
 # NETRIX
 
-**Offline packet capture analysis for Windows, macOS and Linux.**
+**Local-first packet capture analysis, diagnostics, and live monitoring for Windows, macOS and Linux.**
 
-Netrix is a desktop application for inspecting `.pcap` and `.pcapng` files. It parses
-captures locally, shows a sortable packet table, rebuilds protocol layers and safe
-hex bytes on demand, provides structured filtering, groups traffic into bidirectional
-conversations, charts capture-derived analytics, and exports the current view.
+Netrix is a desktop application for inspecting `.pcap` and `.pcapng` files and
+optionally monitoring live network interfaces. It parses captures locally, shows a
+sortable packet table, reconstructs TCP streams, evaluates display-filter expressions,
+correlates DNS, visualizes network topology, runs explainable anomaly detection,
+and exports CSV, JSON, Markdown, or filtered PCAP files.
 
-Netrix never opens a network connection. It does not capture live traffic, inject
-packets, scan hosts, decrypt TLS, extract credentials, or execute payloads.
+Offline file analysis never opens a network connection. Live capture is optional
+and requires Npcap/libpcap. The AI Assistant runs locally offline by default; if an
+external AI provider is explicitly opted into, only redacted metadata summaries are
+sent (never raw PCAPs or packet payloads). Netrix does not inject packets, scan
+hosts, decrypt TLS, or execute payloads.
 
 ![Packets workspace](docs/screenshots/packets.png)
 
 ## Highlights
 
-- **Offline only** — no cloud service, account, telemetry, or network access.
+- **Local-first & privacy-conscious** — offline PCAP/PCAPNG analysis requires no
+  cloud service, account, telemetry, or network access. Optional external AI sends
+  redacted metadata summaries only when explicitly enabled.
+- **Advanced packet analysis** — Follow TCP Stream, display-filter expressions
+  (`tcp.port == 443 and ip.src == 192.168.1.10`), packet bookmarks with notes,
+  DNS correlation, capture comparison, packet timeline, and filtered PCAP export.
+- **Diagnostics & visualization** — interactive network topology map, TCP
+  performance analyzer, protocol insights (ARP, DHCP, VLAN, IPv6, HTTP, TLS SNI),
+  and explainable anomaly detection with Markdown/JSON investigation reports.
+- **Optional live monitoring** — interface selection, BPF capture filters, live
+  rate/protocol stats, configurable alert thresholds, bounded memory retention with
+  incremental temp PCAP spooling, and PCAP export.
 - **Fast packet table** — packet number, UTC timestamp, source, destination,
   protocol, wire length, ports, and a concise summary. Every column is sortable.
 - **Lazy inspector** — Ethernet, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6, DNS and
@@ -290,9 +305,12 @@ reassembled.
 
 Netrix is an educational analyzer, not a Wireshark replacement.
 
-- **Offline files only.** No live capture, interface enumeration, injection,
-  scanning, or remote access.
-- **No TLS decryption, credential extraction, file carving, or payload
+- **Offline file analysis needs no driver.** Live capture is optional and requires
+  Npcap (Windows, WinPcap API-compatible mode) or libpcap with capture permissions.
+- **No packet injection, active scanning, TLS decryption, or credential extraction.**
+- **Local-first AI.** The AI Assistant uses a deterministic offline engine by default.
+  External LLM providers are opt-in only and receive redacted metadata summaries,
+  never raw PCAP files or packet payloads.
   execution.**
 - **No BPF/display-filter language.** Filtering uses the structured fields and
   substring search described above.
@@ -406,7 +424,7 @@ The first launch may take a few seconds longer while Qt and Scapy initialize.
 
 | Symptom | Explanation / fix |
 | --- | --- |
-| `WARNING: No libpcap provider available` | Scapy is reporting that no live-capture provider is installed. Netrix only reads files, so this warning is harmless. |
+| `WARNING: No libpcap provider available` | Scapy is reporting that no live-capture provider (e.g. Npcap on Windows) is installed. Offline PCAP/PCAPNG analysis still works normally; install Npcap in WinPcap API-compatible mode to enable Live Monitor. |
 | `Could not load the Qt platform plugin "windows"` | The Qt platform plugin was not bundled correctly; rebuild from a clean environment with the packaging command above. |
 | `python` is not recognized | Use `py -3.11` or the full path to `.venv\Scripts\python.exe`. |
 | Capture takes a long time to open | Parsing is single-pass and memory-bounded but still proportional to packet count. Lower **Maximum packets per capture** in About & preferences. |

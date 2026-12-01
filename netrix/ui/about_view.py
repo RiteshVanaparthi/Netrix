@@ -56,8 +56,9 @@ class AboutView(QWidget):
         title = QLabel("About & preferences")
         title.setObjectName("PageTitle")
         subtitle = QLabel(
-            "Netrix is an offline educational capture analyzer. It is not a replacement "
-            "for Wireshark and does not capture live traffic."
+            "Netrix is a local-first network capture analyzer and diagnostics platform "
+            "supporting offline PCAP/PCAPNG inspection, optional live monitoring (with Npcap/libpcap), "
+            "and a privacy-conscious AI assistant."
         )
         subtitle.setObjectName("PageSubtitle")
         subtitle.setWordWrap(True)
@@ -69,7 +70,7 @@ class AboutView(QWidget):
         cards.setSpacing(8)
         cards.addWidget(StatCard("Version", __version__))
         cards.addWidget(StatCard("Formats", "PCAP / PCAPNG"))
-        cards.addWidget(StatCard("Network access", "None"))
+        cards.addWidget(StatCard("Network access", "Local-first (opt-in AI)"))
         cards.addWidget(StatCard("Payload handling", "Hex / ASCII only"))
         layout.addLayout(cards)
 
@@ -149,9 +150,10 @@ class AboutView(QWidget):
         about_title = QLabel("What Netrix does")
         about_title.setObjectName("SectionTitle")
         about_body = QLabel(
-            "Open a local capture, browse a sortable packet table, inspect protocol layers and "
-            "captured bytes, search and filter traffic, review bidirectional conversations, "
-            "explore charts, and export packet, conversation or session summaries."
+            "Open a local capture or monitor a live interface, browse a sortable packet table, "
+            "follow TCP streams, apply display filter expressions, bookmark packets, correlate DNS, "
+            "visualize network topology, run TCP and explainable anomaly diagnostics, compare captures, "
+            "and export CSV, JSON, Markdown, or filtered PCAP files."
         )
         about_body.setObjectName("Muted")
         about_body.setWordWrap(True)
@@ -171,12 +173,12 @@ class AboutView(QWidget):
         limits_title = QLabel("Limitations")
         limits_title.setObjectName("SectionTitle")
         limits_body = QLabel(
-            "\u2022 No live capture, packet injection, scanning or TLS decryption.\n"
-            "\u2022 Filters are Netrix's own structured fields; this is not a Wireshark "
-            "display-filter or BPF implementation.\n"
-            "\u2022 HTTP metadata covers plain-text HTTP/1.x headers only; bodies remain unparsed bytes.\n"
-            "\u2022 Very large captures consume memory; the configurable packet limit protects the app.\n"
-            "\u2022 SCTP, QUIC and other advanced dissectors are not included; unknown layers are shown safely."
+            "\u2022 Offline file analysis requires no drivers or network access. Live monitoring "
+            "requires Npcap (Windows) or libpcap and appropriate capture permissions.\n"
+            "\u2022 No packet injection, active host scanning, or TLS decryption.\n"
+            "\u2022 AI Assistant runs locally offline by default. Optional external AI providers "
+            "are opt-in only and receive redacted metadata summaries, never raw PCAPs or payloads.\n"
+            "\u2022 Very large captures are bounded by the configurable packet limit to protect memory."
         )
         limits_body.setObjectName("Muted")
         limits_body.setWordWrap(True)
@@ -201,7 +203,7 @@ class AboutView(QWidget):
             "Ctrl+O  Open capture        Ctrl+W  Close capture        Ctrl+F  Search packets\n"
             "Ctrl+Shift+X  Clear filters  Ctrl+T  Toggle theme        F1  Shortcut list\n"
             "Ctrl+Shift+P / C / J  Export packets / conversations / session\n"
-            "Ctrl+1\u20135  Home / Packets / Conversations / Analytics / About"
+            "Ctrl+1\u20130  Home / Packets / Conversations / Analytics / Topology / Diagnostics / Compare / Live / AI / About"
         )
         shortcut_text.setObjectName("Mono")
         shortcut_text.setWordWrap(True)
@@ -219,7 +221,7 @@ class AboutView(QWidget):
         notices_body = QLabel(
             "Netrix is built with Python, PySide6 (Qt for Python), Scapy, Matplotlib and SQLite. "
             "These components retain their respective licenses. Capture files are processed "
-            "locally and never uploaded."
+            "locally and never uploaded; optional external AI only sends redacted metadata summaries."
         )
         notices_body.setObjectName("Muted")
         notices_body.setWordWrap(True)

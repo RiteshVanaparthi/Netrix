@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
+from pathlib import Path
+import shutil
+import struct
+import tempfile
 
 from scapy.config import conf
 
@@ -146,3 +150,76 @@ def evaluate_live_alerts(
             )
         )
     return alerts
+
+
+class LiveCaptureBuffer:
+    """Bounded in-memory preview paired with incremental temporary PCAP storage.
+
+    Keeps RAM usage capped at ``max_retained`` recent PacketRecords while
+    spooling every captured packet to a temporary ``.pcap`` file so long-running
+    captures can still be saved in full.
+    """
+
+    def __init__(self, *, max_retained: int = 5_000, link_type: int = 1) -> None:
+        self.max_retained = max(100, int(max_retained))
+        self.link_type = link_type
+        self._recent: deque[PacketRecord] = deque(maxlen=self.max_retained)
+        self.total_packets = 0
+        self.total_bytes = 0
+        self._tmp = tempfile.NamedTemporaryFile(
+            prefix="netrix-live-", suffix=".pcap", delete=False
+        )
+        self._temp_path = Path(self._tmp.name)
+        self._tmp.write(
+            struct.pack("<IHHIIII", 0xA1B2C3D4, 2, 4, 0, 0, 65535, link_type)
+        )
+        self._tmp.flush()
+        self._closed = False
+
+    @property
+    def retained_records(self) -> list[PacketRecord]:
+        return list(self._recent)
+
+    @property
+    def temp_path(self) -> Path:
+        return self._temp_path
+
+    def append_batch(self, records: list[PacketRecord]) -> None:
+        if self._closed or not records:
+            return
+        for rec in records:
+            self._recent.append(rec)
+            self.total_packets += 1
+            self.total_bytes += rec.length
+            ts = rec.timestamp if rec.timestamp is not None and rec.timestamp >= 0 else 0.0
+            ts_sec = int(ts)
+            ts_usec = int(round((ts - ts_sec) * 1_000_000))
+            if ts_usec >= 1_000_000:
+                ts_sec += 1
+                ts_usec -= 1_000_000
+            payload = rec.raw_bytes
+            incl_len = len(payload)
+            orig_len = max(rec.length, incl_len)
+            self._tmp.write(struct.pack("<IIII", ts_sec, ts_usec, incl_len, orig_len))
+            self._tmp.write(payload)
+        self._tmp.flush()
+
+    def save_to(self, destination: str | Path) -> Path:
+        if not self._closed:
+            self._tmp.flush()
+        dest = Path(destination)
+        shutil.copyfile(self._temp_path, dest)
+        return dest
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        try:
+            self._tmp.close()
+        except OSError:
+            pass
+        try:
+            self._temp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
