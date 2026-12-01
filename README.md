@@ -1,0 +1,422 @@
+# NETRIX
+
+**Offline packet capture analysis for Windows, macOS and Linux.**
+
+Netrix is a desktop application for inspecting `.pcap` and `.pcapng` files. It parses
+captures locally, shows a sortable packet table, rebuilds protocol layers and safe
+hex bytes on demand, provides structured filtering, groups traffic into bidirectional
+conversations, charts capture-derived analytics, and exports the current view.
+
+Netrix never opens a network connection. It does not capture live traffic, inject
+packets, scan hosts, decrypt TLS, extract credentials, or execute payloads.
+
+![Packets workspace](docs/screenshots/packets.png)
+
+## Highlights
+
+- **Offline only** — no cloud service, account, telemetry, or network access.
+- **Fast packet table** — packet number, UTC timestamp, source, destination,
+  protocol, wire length, ports, and a concise summary. Every column is sortable.
+- **Lazy inspector** — Ethernet, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6, DNS and
+  plain-text HTTP metadata, plus a bounded hex/ASCII view of captured bytes.
+- **Structured filters** — protocol, source/destination address substring,
+  source/destination port, minimum/maximum length, and full-text search. All
+  active criteria are combined with AND.
+- **Bidirectional conversations** — TCP and UDP grouped by transport plus the
+  unordered `IP:port` pair, with per-direction packet/byte totals, first/last
+  timestamps, and duration.
+- **Capture-derived analytics** — protocol distribution, top talkers, packet-size
+  distribution, and traffic over time. Nothing is hardcoded or sampled.
+- **Useful exports** — filtered packets to CSV, conversations to CSV, and a
+  structured session report to JSON.
+- **Desktop conveniences** — recent files, dark/light theme, adjustable packet
+  limit, background loading with progress and cancel, keyboard shortcuts.
+
+| Conversations | Analytics |
+| --- | --- |
+| ![Conversations](docs/screenshots/conversations.png) | ![Analytics](docs/screenshots/analytics.png) |
+
+## Requirements
+
+- Python **3.11 or newer** (developed and verified with Python 3.12.10)
+- Windows 10/11, a modern Linux desktop, or macOS
+- No Npcap, WinPcap, libpcap, administrator rights, or network driver is required
+  for offline file analysis
+
+Runtime dependencies are pinned loosely in `requirements.txt`:
+
+| Package | Purpose |
+| --- | --- |
+| PySide6 | Qt desktop UI |
+| Scapy | PCAP/PCAPNG dissection |
+| Matplotlib | Analytics charts |
+
+## Setup
+
+From the project directory (`C:\Users\rithv\Documents\Netrix`):
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+If PowerShell blocks activation, call the interpreter directly instead:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+### Run
+
+```powershell
+python main.py
+python main.py samples\netrix-demo.pcap
+python -m netrix samples\netrix-demo.pcapng
+```
+
+The app opens on **Home**, where you can choose a capture or pick a recent file.
+Use **File → Open capture…** (`Ctrl+O`) at any time.
+
+### Demo captures
+
+Two synthetic captures are included so the app can be exercised without personal
+traffic:
+
+- `samples/netrix-demo.pcap`
+- `samples/netrix-demo.pcapng`
+
+They contain 18 packets covering ARP, DNS, TCP, HTTP metadata, ICMP, ICMPv6, UDP,
+and an unknown EtherType. Regenerate them with:
+
+```powershell
+python scripts\make_sample_capture.py
+```
+
+## Using Netrix
+
+### 1. Open a capture
+
+Select **Open capture…** or drop a recent file from Home. Parsing runs in a
+background thread with a progress overlay. **Cancel** stops the worker and leaves
+the current capture untouched. A malformed packet is skipped and counted; a
+malformed file produces a clear error instead of a crash.
+
+The capture header shows:
+
+- total and visible packet counts
+- total bytes on wire
+- capture span (first to last timestamp)
+- file size and link-layer type
+- parse time and any capture warnings
+
+### 2. Browse packets
+
+Select a row to inspect it. The inspector rebuilds layers from the retained raw
+bytes and displays:
+
+- a structured layer tree (`Frame`, `Ether`, `IP`/`IPv6`, `TCP`/`UDP`, `DNS`,
+  `HTTP`, and so on)
+- field/value pairs for each layer
+- a whitespace-safe, length-limited hex/ASCII dump
+
+Payload bytes are never interpreted as instructions and never rendered as live
+markup. **Copy details** copies the layer tree; **Copy hex** copies the dump.
+
+### 3. Search and filter
+
+The toolbar search box performs a case-insensitive substring match across packet
+number, addresses, MAC addresses, protocol, transport, ports, and summary text.
+
+The **Filters** panel adds independent criteria:
+
+| Field | Semantics |
+| --- | --- |
+| Protocol | Exact match, case-insensitive |
+| Source address | Case-insensitive substring of the source IP |
+| Destination address | Case-insensitive substring of the destination IP |
+| Source port | Exact integer match |
+| Destination port | Exact integer match |
+| Minimum length | Wire length ≥ value |
+| Maximum length | Wire length ≤ value |
+
+All non-empty criteria are ANDed. For example, protocol `TCP` plus source address
+`10.0.0.1` plus destination port `443` shows only TCP packets from that host to
+port 443. **Clear filters** resets search, fields, and any conversation filter.
+
+Only network-layer addresses participate in the address filters; MAC-only packets
+can still be found by search.
+
+### 4. Conversations
+
+Conversations are computed from the records currently passing the search, field
+filters, and conversation selection:
+
+- **TCP and UDP** are grouped by transport (`TCP` or `UDP`) plus the two
+  unordered `(IP, port)` endpoints. Reverse-direction packets join the same
+  conversation. Two flows that share an IP but use different ports are kept
+  separate.
+- **Portless protocols** (ICMP, ICMPv6, ARP, and anything else without a TCP/UDP
+  transport) are grouped by protocol plus the unordered host pair, using IP when
+  available and falling back to MAC.
+- Endpoint A is the lexicographically smaller endpoint; directional totals follow
+  that displayed A/B order.
+- Packets without usable endpoints are still counted in a protocol-level group.
+
+Application protocols do not split conversations: DNS over UDP is part of a UDP
+conversation, and HTTP over TCP is part of a TCP conversation. Select a
+conversation and choose **Filter packets to selection** to see exactly its packets;
+**Clear conversation filter** restores the structured-filter view.
+
+### 5. Analytics
+
+Charts are computed lazily from the currently visible (filtered) records:
+
+- **Protocol distribution** — packet count by classified protocol.
+- **Top talkers** — hosts ranked by total bytes sent plus received. IP is used when
+  present, otherwise MAC.
+- **Packet-size distribution** — wire lengths in `0–63`, `64–127`, `128–255`,
+  `256–511`, `512–1023`, `1024–1513`, and `1514+` buckets.
+- **Traffic over time** — packet and byte totals in adaptive time buckets (at most
+  about 120 buckets), with UTC labels.
+
+Records without timestamps still contribute to packet counts, protocol totals,
+host totals, and size bins, but cannot appear on the timeline.
+
+### 6. Export
+
+Use the **Export** menu or **File → Export**:
+
+- **Filtered packets to CSV** — exactly the visible packet rows.
+- **Conversations to CSV** — all conversations for the current filter state.
+- **Session summary to JSON** — capture metadata, active filters, current
+  analytics, and up to 1,000 conversations ordered by total bytes.
+
+Exports are UTF-8. CSV uses minimal quoting with CRLF line endings, so commas,
+quotes, and newlines in summaries round-trip correctly. JSON uses UTF-8 with an
+indented, key-sorted structure and a trailing newline. Exported data contains
+metadata only — never raw payload bytes.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Open capture |
+| `Ctrl+W` | Close capture |
+| `Ctrl+F` | Focus search |
+| `Ctrl+Shift+X` | Clear filters |
+| `Ctrl+T` | Toggle dark/light theme |
+| `Ctrl+Shift+P` | Export filtered packets |
+| `Ctrl+Shift+C` | Export conversations |
+| `Ctrl+Shift+J` | Export session JSON |
+| `Ctrl+1` … `Ctrl+5` | Home / Packets / Conversations / Analytics / About |
+| `F1` | Shortcut list |
+
+## Architecture
+
+Netrix separates parsing, aggregation, persistence, and UI so no window contains
+network logic.
+
+```text
+main.py                     Launcher
+netrix/
+  __main__.py               python -m netrix
+  version.py                Single version source
+  app/
+    application.py          QApplication bootstrap and CLI
+    config.py               Names, paths, limits, preference keys
+    controller.py           Capture lifecycle, filters, cache, exports
+    worker.py               QThread wrapper around the parser
+  core/
+    packet_record.py        Immutable PacketRecord and CaptureSession
+    packet_parser.py        Scapy reader, field extraction, lazy layer rebuild
+    protocol_classifier.py  Protocol labels, HTTP/DNS/ICMP helpers
+    filters.py              PacketFilter and AND predicate
+    conversations.py        Bidirectional grouping and totals
+    analytics.py            Protocol/host/size/time aggregation
+    exporters.py            CSV and JSON writers
+    formatting.py           Safe display formatting
+    hexdump.py              Bounded hex/ASCII renderer
+  data/
+    settings_repository.py  SQLite recents/preferences, memory fallback
+  ui/
+    main_window.py          Shell, navigation, menus, dialogs
+    home_view.py            Welcome and recent files
+    capture_view.py         Packet table, search, filters, inspector
+    conversations_view.py   Conversation table and overview
+    analytics_view.py       Chart page
+    about_view.py           Preferences, scope, notices
+    theme.py                Dark/light palettes, QSS, app icon
+    models/                 QAbstractTableModel implementations
+    widgets/                Filter panel, inspector, charts, overlays
+scripts/
+  make_sample_capture.py    Regenerates synthetic demo captures
+  gui_smoke.py              Headless end-to-end UI check
+tests/                      Pytest suite
+```
+
+### Data flow
+
+1. `CaptureWorker` calls `read_capture()` on a background `QThread`.
+2. `read_capture()` validates the file magic, streams packets with Scapy's
+   `PcapReader`, normalizes link types, and builds `PacketRecord` objects.
+3. Each record keeps its raw captured bytes, so the inspector can rebuild layers
+   lazily instead of storing Scapy object graphs for every packet.
+4. `CaptureController` owns the session, the active filter, the visible index list,
+   derived conversations, and a lazily invalidated analytics cache.
+5. Qt table models receive filtered index arrays, not copied records.
+6. The UI renders state and emits intent; it never parses or aggregates packets.
+
+## Supported formats and protocols
+
+**Files:** classic PCAP (all four endian/microsecond-nanosecond magic variants)
+and PCAPNG, including captures with multiple link types. Files are also accepted
+with `.cap` and other extensions when the content magic is valid.
+
+**Link/network/transport layers:** Ethernet, Linux cooked capture (SLL/SLL2),
+BSD loopback, raw IP, IPv4, IPv6, ARP, TCP, UDP, ICMP, ICMPv6.
+
+**Application metadata:** DNS query/response names, types, and rcodes; plain-text
+HTTP/1.x request and response lines and headers; TCP flags and sequence/ack
+summaries; ICMP echo and error types.
+
+**Unknown or unsupported layers** are displayed safely as generic layer/byte
+information rather than being guessed. IPv4 fragments are flagged and are not
+reassembled.
+
+## Limits and intentional non-features
+
+Netrix is an educational analyzer, not a Wireshark replacement.
+
+- **Offline files only.** No live capture, interface enumeration, injection,
+  scanning, or remote access.
+- **No TLS decryption, credential extraction, file carving, or payload
+  execution.**
+- **No BPF/display-filter language.** Filtering uses the structured fields and
+  substring search described above.
+- **No stream reassembly or TCP desegmentation.** HTTP metadata is recognized only
+  when a single packet contains the start of a plain-text HTTP message.
+- **No advanced dissectors** for SCTP, QUIC, 802.11 management details, or
+  application protocols beyond the documented DNS/HTTP helpers.
+- **Memory is bounded by a packet limit.** The default is 250,000 packets
+  (configurable from 1,000 to 1,000,000 in **About & preferences**). When the limit
+  is reached, parsing stops and a warning is shown. Lower the limit for very large
+  captures.
+- **Timestamps are shown in UTC.** Missing or non-finite timestamps display as a
+  dash and are excluded from time ranges and timeline buckets.
+- **Pathological or malformed files** may yield warnings, skipped records, or an
+  error dialog; no capture is trusted as well-formed.
+- **Recent files are convenience metadata.** A moved or deleted file remains in
+  the list but is marked unavailable and cannot be opened until it reappears.
+
+## Local data
+
+Settings live in a local SQLite database:
+
+```text
+%APPDATA%\Netrix\netrix.sqlite3        (Windows)
+~/.local/share/Netrix/netrix.sqlite3   (Linux, platform data dir)
+~/Library/Application Support/Netrix/  (macOS)
+```
+
+Override the directory with the `NETRIX_DATA_DIR` environment variable. The
+database stores only the theme, packet limit, last directory, and recent file
+paths/timestamps. It never stores packet contents. If SQLite cannot be opened,
+the repository falls back to in-memory settings for the session.
+
+## Testing and verification
+
+Install development dependencies:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+Run the automated suite:
+
+```powershell
+python -m pytest -q
+```
+
+The suite covers:
+
+- PCAP and PCAPNG parsing, progress/cancel, truncated files, malformed magic,
+  missing timestamps, fragments, IPv4/IPv6/ARP/DNS/HTTP/ICMP/unknown protocols
+- inspector layer rebuilding and safe handling of unparseable bytes
+- filter AND semantics, substring search, ports, lengths, sorting options
+- bidirectional conversation grouping, direction totals, port isolation, MAC
+  fallback, missing endpoints
+- analytics totals, top talkers, size buckets, timeline buckets, empty captures
+- CSV/JSON escaping, headers, empty exports, error wrapping
+- settings persistence, recents ordering/dedup/limit, missing paths, validation,
+  in-memory fallback
+- controller state transitions, filter cache invalidation, exports, preferences
+- formatting, hexdump limits, HTTP/DNS/ICMP classification
+
+Static checks and a headless UI smoke test:
+
+```powershell
+python -m compileall -q netrix main.py scripts
+$env:QT_QPA_PLATFORM = 'offscreen'
+python scripts\gui_smoke.py samples\netrix-demo.pcap --output build\gui-smoke
+```
+
+`gui_smoke.py` loads a capture, visits every page, exercises a protocol filter and
+a conversation filter, toggles the theme, saves screenshots, and exits non-zero on
+failure.
+
+## Windows packaging
+
+Build a self-contained windowed executable with PyInstaller:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m PyInstaller --noconfirm --clean --windowed --name Netrix `
+  --collect-all scapy --collect-submodules matplotlib.backends `
+  --distpath dist --workpath build\pyinstaller --specpath build main.py
+```
+
+The result is `dist\Netrix\Netrix.exe`. Launch it with or without a capture:
+
+```powershell
+.\dist\Netrix\Netrix.exe
+.\dist\Netrix\Netrix.exe samples\netrix-demo.pcap
+```
+
+`--collect-all scapy` intentionally includes Scapy's optional modules and their
+dependencies, so the one-folder bundle is about 290 MB. Startup from an SSD is a
+few seconds on the first run.
+
+Packaging smoke check. With a capture, exit code `0` means the capture loaded,
+analytics rendered, filters applied and cleared, and all three export formats were
+written inside the bundled app:
+
+```powershell
+$env:QT_QPA_PLATFORM = 'offscreen'
+Start-Process -FilePath .\dist\Netrix\Netrix.exe `
+  -ArgumentList 'samples\netrix-demo.pcap','--smoke-test' -Wait -PassThru |
+  Select-Object ExitCode
+```
+
+The first launch may take a few seconds longer while Qt and Scapy initialize.
+
+## Troubleshooting
+
+| Symptom | Explanation / fix |
+| --- | --- |
+| `WARNING: No libpcap provider available` | Scapy is reporting that no live-capture provider is installed. Netrix only reads files, so this warning is harmless. |
+| `Could not load the Qt platform plugin "windows"` | The Qt platform plugin was not bundled correctly; rebuild from a clean environment with the packaging command above. |
+| `python` is not recognized | Use `py -3.11` or the full path to `.venv\Scripts\python.exe`. |
+| Capture takes a long time to open | Parsing is single-pass and memory-bounded but still proportional to packet count. Lower **Maximum packets per capture** in About & preferences. |
+| A recent file cannot be opened | The file was moved or deleted. Remove it from the list or reopen the new location. |
+| Empty table after filtering | Criteria are ANDed. Clear filters and reapply one field at a time. |
+| No HTTP layer shown | HTTP metadata is only recognized for plain-text HTTP/1.x at the start of a packet; encrypted or split streams are not reassembled. |
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+Third-party components retain their own licenses: Python, PySide6/Qt, Scapy,
+Matplotlib, and SQLite. Capture files are processed locally and never uploaded.

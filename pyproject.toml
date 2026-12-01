@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "netrix"
+version = "3.5.0"
+description = "Offline educational PCAP/PCAPNG capture analyzer with a PySide6 desktop UI."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Netrix" }]
+keywords = ["pcap", "pcapng", "packet", "network", "analysis", "offline"]
+classifiers = [
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Education",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Networking :: Monitoring",
+]
+dependencies = [
+    "PySide6>=6.7,<6.13",
+    "scapy>=2.6,<2.9",
+    "matplotlib>=3.9,<3.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10",
+    "pyinstaller>=6.10,<7",
+]
+
+[project.gui-scripts]
+netrix = "netrix.app.application:main"
+
+[tool.setuptools.packages.find]
+include = ["netrix*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"
+filterwarnings = [
+    "ignore:No libpcap provider available:UserWarning",
+    "ignore::DeprecationWarning:scapy.*",
+]
