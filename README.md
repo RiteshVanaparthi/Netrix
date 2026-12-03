@@ -244,33 +244,52 @@ netrix/
   app/
     application.py          QApplication bootstrap and CLI
     config.py               Names, paths, limits, preference keys
-    controller.py           Capture lifecycle, filters, cache, exports
-    worker.py               QThread wrapper around the parser
+    controller.py           Capture lifecycle, filters, bookmarks, exports
+    live_worker.py          QThread live-capture wrapper (AsyncSniffer)
+    worker.py               QThread wrapper around the file parser
   core/
-    packet_record.py        Immutable PacketRecord and CaptureSession
-    packet_parser.py        Scapy reader, field extraction, lazy layer rebuild
-    protocol_classifier.py  Protocol labels, HTTP/DNS/ICMP helpers
-    filters.py              PacketFilter and AND predicate
-    conversations.py        Bidirectional grouping and totals
+    ai_assistant.py         Local-first AI engine, NL-to-filter, redaction
     analytics.py            Protocol/host/size/time aggregation
-    exporters.py            CSV and JSON writers
+    anomaly_detector.py     Explainable anomaly detection & report builder
+    capture_compare.py      Side-by-side PCAP/PCAPNG diffing
+    conversations.py        Bidirectional grouping and totals
+    display_filter.py       Display-filter expression parser & compiler
+    dns_correlation.py      DNS query/response matching & intelligence
+    exporters.py            CSV, JSON, and filtered PCAP writers
+    filters.py              PacketFilter, search, and expression evaluation
     formatting.py           Safe display formatting
     hexdump.py              Bounded hex/ASCII renderer
+    live_capture.py         Interface discovery, link-type inference, temp PCAP buffer
+    packet_parser.py        Scapy reader, field extraction, lazy layer rebuild
+    packet_record.py        Immutable PacketRecord and CaptureSession
+    protocol_classifier.py  Protocol labels, HTTP/DNS/ICMP/DHCP helpers
+    protocol_insights.py    ARP, DHCP, VLAN, IPv6, HTTP, TLS SNI metadata
+    tcp_diagnostics.py      Retransmissions, dup ACKs, OOO, resets, handshakes
+    tcp_stream.py           Follow TCP Stream reassembly
+    timeline.py             Chronological buckets and notable events
+    topology.py             Device and connection topology graph
   data/
-    settings_repository.py  SQLite recents/preferences, memory fallback
+    settings_repository.py  SQLite recents, preferences, and packet bookmarks
   ui/
     main_window.py          Shell, navigation, menus, dialogs
-    home_view.py            Welcome and recent files
-    capture_view.py         Packet table, search, filters, inspector
+    home_view.py            Welcome, Try Demo Capture, and recent files
+    capture_view.py         Packet table, display filters, bookmarks, inspector
     conversations_view.py   Conversation table and overview
     analytics_view.py       Chart page
+    topology_view.py        Network topology map and device statistics
+    diagnostics_view.py     Anomaly report, DNS, TCP analyzer, insights, timeline
+    compare_view.py         Capture comparison view
+    live_view.py            Live network monitor and alerts
+    assistant_view.py       Netrix AI Assistant view
     about_view.py           Preferences, scope, notices
-    theme.py                Dark/light palettes, QSS, app icon
+    theme.py                Dark/light palettes, QSS, vector logo
+    dialogs/                Follow TCP Stream dialog
     models/                 QAbstractTableModel implementations
     widgets/                Filter panel, inspector, charts, overlays
 scripts/
   make_sample_capture.py    Regenerates synthetic demo captures
-  gui_smoke.py              Headless end-to-end UI check
+  make_edge_case_captures.py Generates edge-case test captures in samples/test_cases/
+  gui_smoke.py              Headless end-to-end UI check across all pages
 tests/                      Pytest suite
 ```
 
