@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from pathlib import Path
 
 from PySide6.QtCore import QPointF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
@@ -161,6 +162,7 @@ class RecentRow(QFrame):
 
 class HomeView(QWidget):
     open_requested = Signal()
+    open_demo_requested = Signal(str)
     open_recent = Signal(str)
     remove_recent = Signal(str)
     clear_recent_requested = Signal()
@@ -192,14 +194,14 @@ class HomeView(QWidget):
         hero_layout.setSpacing(20)
         hero_text = QVBoxLayout()
         hero_text.setSpacing(9)
-        badge = QLabel("OFFLINE  \u00b7  PCAP / PCAPNG ANALYSIS")
+        badge = QLabel("LOCAL-FIRST  \u00b7  PCAP / PCAPNG & DIAGNOSTICS")
         badge.setObjectName("Badge")
         badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         title = QLabel("See what's on the wire.")
         title.setObjectName("HeroTitle")
         subtitle = QLabel(
-            "Open a capture, follow the conversations, and inspect protocol layers "
-            "without sending a single byte off this machine."
+            "Open a capture, follow TCP streams, run explainable anomaly diagnostics, "
+            "and inspect protocol layers locally on your machine."
         )
         subtitle.setObjectName("HeroSubtitle")
         subtitle.setWordWrap(True)
@@ -211,9 +213,24 @@ class HomeView(QWidget):
         self.open_button.setMinimumHeight(38)
         self.open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.open_button.clicked.connect(self.open_requested.emit)
+        actions.addWidget(self.open_button)
+
+        demo_path = Path(__file__).resolve().parents[2] / "samples" / "netrix-demo.pcap"
+        if not demo_path.is_file():
+            demo_path = Path.cwd() / "samples" / "netrix-demo.pcap"
+        self.demo_button = QPushButton("Try Demo Capture")
+        self.demo_button.setObjectName("SecondaryButton")
+        self.demo_button.setMinimumHeight(38)
+        self.demo_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.demo_button.setToolTip("Load the included synthetic demo capture (samples/netrix-demo.pcap).")
+        self.demo_button.clicked.connect(
+            lambda _=False, p=str(demo_path): self.open_demo_requested.emit(p)
+        )
+        self.demo_button.setVisible(demo_path.is_file())
+        actions.addWidget(self.demo_button)
+
         hint = QLabel("or drop a capture file anywhere in this window")
         hint.setObjectName("Muted")
-        actions.addWidget(self.open_button)
         actions.addWidget(hint)
         actions.addStretch(1)
         formats = QLabel("Supports .pcap, .pcapng and .cap  \u00b7  Maximum file size is limited only by memory")

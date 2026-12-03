@@ -226,6 +226,7 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(content, 1)
 
         self.home_view.open_requested.connect(self._open_dialog)
+        self.home_view.open_demo_requested.connect(self._open_capture)
         self.home_view.open_recent.connect(self._open_recent)
         self.home_view.remove_recent.connect(self._remove_recent)
         self.home_view.clear_recent_requested.connect(self._clear_recent)
