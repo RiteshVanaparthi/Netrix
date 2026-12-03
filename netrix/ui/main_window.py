@@ -902,7 +902,7 @@ class MainWindow(QMainWindow):
             "Ctrl+Shift+C\tExport conversations to CSV\n"
             "Ctrl+Shift+J\tExport session summary to JSON\n"
             "Ctrl+T\tToggle dark/light theme\n"
-            "Ctrl+1\u20135\tHome / Packets / Conversations / Analytics / About\n"
+            "Ctrl+1\u20130\tHome / Packets / Conversations / Analytics / Topology / Diagnostics / Compare / Live / AI / About\n"
             "F1\tThis shortcut list"
         )
         body.setObjectName("Mono")

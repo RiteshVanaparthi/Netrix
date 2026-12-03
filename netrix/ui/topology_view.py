@@ -239,5 +239,5 @@ class TopologyView(QWidget):
 
         ax.set_xlim(-1.45, 1.45)
         ax.set_ylim(-1.35, 1.35)
-        self._figure.tight_layout(pad=0.6)
+        self._figure.subplots_adjust(left=0.04, right=0.96, top=0.96, bottom=0.04)
         self._canvas.draw_idle()
