@@ -339,11 +339,19 @@ class MainWindow(QMainWindow):
         self._clear_filters_action = QAction("Clear Filters", self)
         self._clear_filters_action.setShortcut(QKeySequence("Ctrl+Shift+X"))
         self._clear_filters_action.triggered.connect(self._clear_filters)
+        self._bookmark_action = QAction("Toggle Packet Bookmark", self)
+        self._bookmark_action.setShortcut(QKeySequence("Ctrl+B"))
+        self._bookmark_action.triggered.connect(self._bookmark_current_packet)
+        self._follow_tcp_action = QAction("Follow TCP Stream", self)
+        self._follow_tcp_action.setShortcut(QKeySequence("Ctrl+Shift+T"))
+        self._follow_tcp_action.triggered.connect(self._follow_current_tcp_stream)
         self._theme_action = QAction("Toggle Theme", self)
         self._theme_action.setShortcut(QKeySequence("Ctrl+T"))
         self._theme_action.triggered.connect(self._toggle_theme)
         view_menu.addAction(self._search_action)
         view_menu.addAction(self._clear_filters_action)
+        view_menu.addAction(self._bookmark_action)
+        view_menu.addAction(self._follow_tcp_action)
         view_menu.addSeparator()
         view_menu.addAction(self._theme_action)
 
@@ -463,6 +471,8 @@ class MainWindow(QMainWindow):
             self._export_conversations_action,
             self._export_session_action,
             self._search_action,
+            self._bookmark_action,
+            self._follow_tcp_action,
         ):
             action.setEnabled(enabled)
         self._update_clear_filter_action()
@@ -784,6 +794,16 @@ class MainWindow(QMainWindow):
             4000,
         )
 
+    def _bookmark_current_packet(self) -> None:
+        pkt = self.capture_view.current_packet()
+        if pkt is not None:
+            self._toggle_bookmark(pkt.number)
+
+    def _follow_current_tcp_stream(self) -> None:
+        pkt = self.capture_view.current_packet()
+        if pkt is not None and pkt.is_tcp:
+            self._follow_tcp_stream(pkt)
+
     def _edit_bookmark_note(self, packet_number: int) -> None:
         current = self._controller.bookmark_note(packet_number)
         note, ok = QInputDialog.getText(
@@ -898,6 +918,8 @@ class MainWindow(QMainWindow):
             "Ctrl+O\tOpen capture\n"
             "Ctrl+W\tClose capture\n"
             "Ctrl+F\tFocus packet search\n"
+            "Ctrl+B\tToggle bookmark on selected packet\n"
+            "Ctrl+Shift+T\tFollow TCP stream of selected packet\n"
             "Ctrl+Shift+X\tClear filters and conversation filter\n"
             "Ctrl+Shift+P\tExport filtered packets to CSV\n"
             "Ctrl+Shift+C\tExport conversations to CSV\n"
