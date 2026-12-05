@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -307,9 +308,17 @@ class DiagnosticsView(QWidget):
         self._anom_med.set_value(str(r.medium_count))
         self._anom_low.set_value(str(r.low_count))
 
+        severity_colors = {
+            "High": QColor("#f87171"),
+            "Medium": QColor("#fbbf24"),
+            "Low": QColor("#2dd4bf"),
+        }
         self._anom_table.setRowCount(len(r.findings))
         for row, f in enumerate(r.findings):
-            self._anom_table.setItem(row, 0, QTableWidgetItem(f.severity))
+            sev_item = QTableWidgetItem(f.severity)
+            if f.severity in severity_colors:
+                sev_item.setForeground(severity_colors[f.severity])
+            self._anom_table.setItem(row, 0, sev_item)
             self._anom_table.setItem(row, 1, QTableWidgetItem(f.category))
             self._anom_table.setItem(row, 2, QTableWidgetItem(f.title))
             self._anom_table.setItem(row, 3, QTableWidgetItem(f.observation))
@@ -375,7 +384,14 @@ class DiagnosticsView(QWidget):
             self._dns_table.setItem(row, 1, QTableWidgetItem(str(ex.response_packet or "\u2014")))
             self._dns_table.setItem(row, 2, QTableWidgetItem(ex.query_name))
             self._dns_table.setItem(row, 3, QTableWidgetItem(ex.qtype_name))
-            self._dns_table.setItem(row, 4, QTableWidgetItem(ex.status))
+            status_item = QTableWidgetItem(ex.status)
+            if ex.is_failed:
+                status_item.setForeground(QColor("#f87171"))
+            elif ex.is_unanswered:
+                status_item.setForeground(QColor("#fbbf24"))
+            elif ex.status == "Resolved":
+                status_item.setForeground(QColor("#34d399"))
+            self._dns_table.setItem(row, 4, status_item)
             self._dns_table.setItem(row, 5, QTableWidgetItem(f"{ex.rtt_ms:.2f}" if ex.rtt_ms is not None else "\u2014"))
             self._dns_table.setItem(row, 6, QTableWidgetItem(ex.client_ip))
             self._dns_table.setItem(row, 7, QTableWidgetItem(", ".join(ex.answers) or "\u2014"))
