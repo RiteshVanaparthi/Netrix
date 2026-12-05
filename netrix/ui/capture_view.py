@@ -189,9 +189,28 @@ class CaptureView(QWidget):
         self._apply_expr_btn = QPushButton("Apply")
         self._apply_expr_btn.setObjectName("SecondaryButton")
         self._apply_expr_btn.clicked.connect(self._emit_filters)
+
+        self._preset_button = QToolButton()
+        self._preset_button.setText("Presets \u25be")
+        self._preset_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        preset_menu = QMenu(self._preset_button)
+        for label, expr in (
+            ("TCP SYN packets", "tcp.flags.syn == true"),
+            ("TCP Resets (RST)", "tcp.flags.rst == true"),
+            ("Failed DNS lookups", "dns and dns.rcode != 0"),
+            ("HTTPS (port 443)", "tcp.port == 443"),
+            ("HTTP traffic", "http"),
+            ("Large frames (> 1000 B)", "frame.len > 1000"),
+            ("Bookmarked packets", "bookmarked"),
+        ):
+            act = preset_menu.addAction(f"{label}  ({expr})")
+            act.triggered.connect(lambda _=False, e=expr: self.set_display_filter(e))
+        self._preset_button.setMenu(preset_menu)
+
         expr_layout.addWidget(expr_label)
         expr_layout.addWidget(self.display_filter, 1)
         expr_layout.addWidget(self._expr_status)
+        expr_layout.addWidget(self._preset_button)
         expr_layout.addWidget(self._apply_expr_btn)
         outer.addWidget(expr_bar)
 
@@ -443,6 +462,7 @@ class CaptureView(QWidget):
         for widget in (
             self.search,
             self.display_filter,
+            self._preset_button,
             self._apply_expr_btn,
             self._filter_button,
             self._bookmark_filter_btn,
